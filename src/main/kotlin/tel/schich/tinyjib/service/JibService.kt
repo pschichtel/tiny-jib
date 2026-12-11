@@ -60,6 +60,14 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
         }
     }
 
+    // jib logs the credential source at lifecycle level for every image, which is too noisy
+    private val credentialLogAdapter = Consumer<LogEvent> {
+        when (it.level) {
+            null, LogEvent.Level.LIFECYCLE -> logger.info(it.message)
+            else -> logAdapter.accept(it)
+        }
+    }
+
     private val creationTimeFormatter = DateTimeFormatterBuilder()
         .append(DateTimeFormatter.ISO_DATE_TIME) // parses isoStrict
         // add ability to parse with no ":" in tz
@@ -76,7 +84,7 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
 
     internal fun configureCredentialRetrievers(imageRef: ImageReference, image: RegistryImage, imageParams: ImageParams) {
         val credHelperEnv = imageParams.credHelper.environment.orNull.orEmpty()
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, logAdapter, credHelperEnv)
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, credentialLogAdapter, credHelperEnv)
         getCredentials(imageParams.auth)?.let {
             image.addCredentialRetriever(credHelperFactory.known(it, "tiny-jib"))
         }
@@ -116,7 +124,7 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
         val baseImage = RegistryImage.named(imageReference)
         configureCredentialRetrievers(imageReference, baseImage, from)
 
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, logAdapter, credHelper.environment.get())
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, credentialLogAdapter, credHelper.environment.get())
         getCredentials(from.auth)?.let {
             credHelperFactory.known(it, "from")
         }
