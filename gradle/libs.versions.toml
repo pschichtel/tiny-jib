@@ -1,11 +1,11 @@
 [versions]
 pluginPublish = "2.2.1"
 pluginCompatibility = "1.1.0"
-jib = "0.28.2"
+jib = "0.28.4"
 guava = "33.7.2-jre"
-axionRelease = "1.21.4"
+axionRelease = "1.21.5"
 detekt = "2.0.0-alpha.4"
-kotlin-gradle-plugin = "2.4.21"
+kotlin-gradle-plugin = "2.5.0"
 # 2.2 to support languageVersion 1.8 to support Gradle 8
 kotlin-compiler = "2.2.21"
 tapmoc = "0.5.0"
