@@ -21,6 +21,7 @@ For information about the project, see the [TinyJib project README](README.md).
         * [Using Specific Credentials](#using-specific-credentials)
     * [Custom Container Entrypoint](#custom-container-entrypoint)
     * [Reproducible Build Timestamps](#reproducible-build-timestamps)
+    * [Adjusting Log Output](#adjusting-log-output)
 
 ## Quickstart
 
@@ -106,6 +107,7 @@ The plugin provides the `tinyJib` extension for configuration with the following
 | `dockerClient`            | [`dockerClient`](#dockerclient-closure)         | See [`dockerClient`](#dockerclient-closure)         | Configures Docker for building to/from the Docker daemon.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `allowInsecureRegistries` | `boolean`                                       | `false`                                             | If set to true, Jib ignores HTTPS certificate errors and may fall back to HTTP as a last resort. Leaving this parameter set to `false` is strongly recommended, since HTTP communication is unencrypted and visible to others on the network, and insecure HTTPS is no better than plain HTTP. [If accessing a registry with a self-signed certificate, adding the certificate to your Java runtime's trusted keys](https://github.com/GoogleContainerTools/jib/tree/master/docs/self_sign_cert.md) may be an alternative to enabling this option. |
 | `sourceSetName`           | `String`                                        | `main`                                              | Specify the name of the [Gradle SourceSet](https://docs.gradle.org/current/dsl/org.gradle.api.tasks.SourceSet.html) to use.                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `logInterceptor`          | `LogInterceptor`                                | *None*                                              | Adjusts the level of, or drops, messages logged by Jib. See [Adjusting Log Output](#adjusting-log-output).                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 <a name="from-closure"></a>`from` is a closure with the following properties:
 
@@ -455,3 +457,17 @@ tinyJib {
 ```
 
 This would build an image with the creation time set to the time of the latest commit from `project.ext.git['git.commit.time']`.
+
+### Adjusting Log Output
+
+`tinyJib.logInterceptor` receives each message Jib logs to Gradle along with its Gradle log level, and returns the level to log it at, or `null` to drop it. For example, to only show which credentials are used when running with `--info`:
+
+```kotlin
+import tel.schich.tinyjib.LogInterceptor
+
+tinyJib {
+    logInterceptor = LogInterceptor { level, message ->
+        if (message.startsWith("Using credentials from")) LogLevel.INFO else level
+    }
+}
+```

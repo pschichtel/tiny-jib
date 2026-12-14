@@ -10,6 +10,7 @@ import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.LocalState
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.Optional
@@ -45,6 +46,9 @@ abstract class TinyJibExtension(project: Project) {
 
     @get:LocalState
     abstract val baseImageCache: DirectoryProperty
+
+    @get:Internal
+    abstract val logInterceptor: Property<LogInterceptor>
 
     init {
         allowInsecureRegistries.convention(DEFAULT_ALLOW_INSECURE_REGISTRIES)

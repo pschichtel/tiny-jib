@@ -17,11 +17,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.logging.LogLevel
 import org.gradle.api.logging.Logger
 import org.gradle.api.logging.Logging
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.specs.Spec
+import tel.schich.tinyjib.LogInterceptor
 import tel.schich.tinyjib.TinyJibExtension
 import tel.schich.tinyjib.TinyJibPlugin
 import tel.schich.tinyjib.getPlatforms
@@ -49,14 +51,18 @@ import kotlin.text.startsWith
 abstract class JibService : BuildService<BuildServiceParameters.None> {
     private val logger: Logger = Logging.getLogger(javaClass)
 
-    private val logAdapter = Consumer<LogEvent> {
-        when (it.level) {
-            LogEvent.Level.ERROR -> logger.error(it.message)
-            LogEvent.Level.WARN -> logger.warn(it.message)
-            null, LogEvent.Level.LIFECYCLE -> logger.lifecycle(it.message)
-            LogEvent.Level.PROGRESS -> logger.lifecycle(it.message)
-            LogEvent.Level.INFO -> logger.info(it.message)
-            LogEvent.Level.DEBUG -> logger.debug(it.message)
+    private fun logAdapter(interceptor: LogInterceptor?): Consumer<LogEvent> = Consumer {
+        val level = when (it.level) {
+            LogEvent.Level.ERROR -> LogLevel.ERROR
+            LogEvent.Level.WARN -> LogLevel.WARN
+            null, LogEvent.Level.LIFECYCLE -> LogLevel.LIFECYCLE
+            LogEvent.Level.PROGRESS -> LogLevel.LIFECYCLE
+            LogEvent.Level.INFO -> LogLevel.INFO
+            LogEvent.Level.DEBUG -> LogLevel.DEBUG
+        }
+        val interceptedLevel = if (interceptor == null) level else interceptor.intercept(level, it.message)
+        if (interceptedLevel != null) {
+            logger.log(interceptedLevel, it.message)
         }
     }
 
@@ -74,9 +80,14 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
         else -> creationTimeFormatter.parse(time, Instant::from)
     }
 
-    internal fun configureCredentialRetrievers(imageRef: ImageReference, image: RegistryImage, imageParams: ImageParams) {
+    internal fun configureCredentialRetrievers(
+        imageRef: ImageReference,
+        image: RegistryImage,
+        imageParams: ImageParams,
+        logInterceptor: LogInterceptor?,
+    ) {
         val credHelperEnv = imageParams.credHelper.environment.orNull.orEmpty()
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, logAdapter, credHelperEnv)
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, logAdapter(logInterceptor), credHelperEnv)
         getCredentials(imageParams.auth)?.let {
             image.addCredentialRetriever(credHelperFactory.known(it, "tiny-jib"))
         }
@@ -114,9 +125,10 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
 
         val credHelper = from.credHelper
         val baseImage = RegistryImage.named(imageReference)
-        configureCredentialRetrievers(imageReference, baseImage, from)
+        val logInterceptor = extension.logInterceptor.orNull
+        configureCredentialRetrievers(imageReference, baseImage, from, logInterceptor)
 
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, logAdapter, credHelper.environment.get())
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, logAdapter(logInterceptor), credHelper.environment.get())
         getCredentials(from.auth)?.let {
             credHelperFactory.known(it, "from")
         }
