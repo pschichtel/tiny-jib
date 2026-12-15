@@ -2,6 +2,7 @@ package tel.schich.tinyjib
 
 import com.google.cloud.tools.jib.api.Containerizer
 import com.google.cloud.tools.jib.api.ImageReference
+import com.google.cloud.tools.jib.api.RegistryImage
 import com.google.cloud.tools.jib.api.buildplan.Platform
 import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.ResolvedArtifact
@@ -87,6 +88,22 @@ abstract class TinyJibTask(@Nested val extension: TinyJibExtension) : DefaultTas
             configuration,
             projectDependencies,
             offlineMode,
+        )
+    }
+
+    /**
+     * Also meant for tasks outside this plugin, e.g. to republish an image whose [tel.schich.tinyjib.tasks.TinyJibPublishTask]
+     * result was restored from the build cache, while the registry has since deleted that image.
+     */
+    protected fun publishImage() {
+        val imageRef = targetImageName()
+        val targetImage = RegistryImage.named(imageRef)
+        jibService.get().configureCredentialRetrievers(imageRef, targetImage, extension.to)
+        val containerizer = Containerizer.to(targetImage)
+        buildImage(
+            containerizer,
+            forDocker = false,
+            offlineMode = false,
         )
     }
 
