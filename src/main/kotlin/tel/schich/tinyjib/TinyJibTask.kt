@@ -72,7 +72,7 @@ abstract class TinyJibTask(@Nested val extension: TinyJibExtension) : DefaultTas
         inputs.files(sourceSet.map { it.output })
     }
 
-    protected fun buildImage(containerizer: Containerizer, forDocker: Boolean, offlineMode: Boolean) {
+    internal fun buildImage(containerizer: Containerizer, forDocker: Boolean, offlineMode: Boolean) {
         val baseImageCachePath = baseImageCache.asFile.get().toPath()
         val applicationCachePath = applicationCache.asFile.get().toPath()
 
@@ -90,7 +90,7 @@ abstract class TinyJibTask(@Nested val extension: TinyJibExtension) : DefaultTas
         )
     }
 
-    protected fun targetImageName(): ImageReference {
+    internal fun targetImageName(): ImageReference {
         return ImageReference.parse(extension.to.image.get())
     }
 }
