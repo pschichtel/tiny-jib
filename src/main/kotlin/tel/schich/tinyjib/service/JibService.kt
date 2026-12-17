@@ -49,15 +49,8 @@ import kotlin.text.startsWith
 abstract class JibService : BuildService<BuildServiceParameters.None> {
     private val logger: Logger = Logging.getLogger(javaClass)
 
-    private val logAdapter = Consumer<LogEvent> {
-        when (it.level) {
-            LogEvent.Level.ERROR -> logger.error(it.message)
-            LogEvent.Level.WARN -> logger.warn(it.message)
-            null, LogEvent.Level.LIFECYCLE -> logger.lifecycle(it.message)
-            LogEvent.Level.PROGRESS -> logger.lifecycle(it.message)
-            LogEvent.Level.INFO -> logger.info(it.message)
-            LogEvent.Level.DEBUG -> logger.debug(it.message)
-        }
+    private fun logAdapter(handler: LogHandler) = Consumer<LogEvent> {
+        handler.handle(logger, it)
     }
 
     private val creationTimeFormatter = DateTimeFormatterBuilder()
@@ -74,9 +67,14 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
         else -> creationTimeFormatter.parse(time, Instant::from)
     }
 
-    internal fun configureCredentialRetrievers(imageRef: ImageReference, image: RegistryImage, imageParams: ImageParams) {
+    internal fun configureCredentialRetrievers(
+        imageRef: ImageReference,
+        image: RegistryImage,
+        imageParams: ImageParams,
+        logHandler: LogHandler
+    ) {
         val credHelperEnv = imageParams.credHelper.environment.orNull.orEmpty()
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, logAdapter, credHelperEnv)
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageRef, logAdapter(logHandler), credHelperEnv)
         getCredentials(imageParams.auth)?.let {
             image.addCredentialRetriever(credHelperFactory.known(it, "tiny-jib"))
         }
@@ -114,9 +112,10 @@ abstract class JibService : BuildService<BuildServiceParameters.None> {
 
         val credHelper = from.credHelper
         val baseImage = RegistryImage.named(imageReference)
-        configureCredentialRetrievers(imageReference, baseImage, from)
+        val logHandler = extension.logHandler.get()
+        configureCredentialRetrievers(imageReference, baseImage, from, logHandler)
 
-        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, logAdapter, credHelper.environment.get())
+        val credHelperFactory = CredentialRetrieverFactory.forImage(imageReference, logAdapter(logHandler), credHelper.environment.get())
         getCredentials(from.auth)?.let {
             credHelperFactory.known(it, "from")
         }

@@ -14,7 +14,12 @@ abstract class TinyJibPublishTask @Inject constructor(extension: TinyJibExtensio
     fun performAction() {
         val imageRef = targetImageName()
         val targetImage = RegistryImage.named(imageRef)
-        jibService.get().configureCredentialRetrievers(imageRef, targetImage, extension.to)
+        jibService.get().configureCredentialRetrievers(
+            imageRef,
+            targetImage,
+            extension.to,
+            extension.logHandler.get(),
+        )
         val containerizer = Containerizer.to(targetImage)
         buildImage(
             containerizer,
