@@ -120,7 +120,7 @@ class BasicFunctionalityTest {
 
     private fun testDockerImageBuild(multiplatform: Boolean) {
         val name = "${UUID.randomUUID()}:latest"
-        val (imageId, _) = testCanBuildMinimalImage("tinyJibDocker", name, multiplatform)
+        testCanBuildMinimalImage("tinyJibDocker", name, multiplatform)
         try {
             val dockerImage = inspectDockerImage(name)
             // the image id is not consistent on docker's new containerd-based storage
