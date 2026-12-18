@@ -127,7 +127,7 @@ class BasicFunctionalityTest {
             assertEquals(emptyList<String>(), dockerImage.repoDigests)
             assertEquals(listOf(name), dockerImage.repoTags)
         } finally {
-            deleteDockerImage(imageId)
+            deleteDockerImage(name)
         }
     }
 
