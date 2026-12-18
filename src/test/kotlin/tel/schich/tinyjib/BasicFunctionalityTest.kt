@@ -122,7 +122,7 @@ class BasicFunctionalityTest {
         val name = "${UUID.randomUUID()}:latest"
         val (imageId, _) = testCanBuildMinimalImage("tinyJibDocker", name, multiplatform)
         try {
-            val dockerImage = inspectDockerImage(imageId)
+            val dockerImage = inspectDockerImage(name)
             assertEquals(imageId, dockerImage.id)
             assertEquals(emptyList<String>(), dockerImage.repoDigests)
             assertEquals(listOf(name), dockerImage.repoTags)
