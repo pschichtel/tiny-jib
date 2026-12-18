@@ -15,6 +15,7 @@ import tel.schich.tinyjib.params.TargetImageParameters
 import tel.schich.tinyjib.util.ExecuteResult
 import tel.schich.tinyjib.util.ImageManifest
 import tel.schich.tinyjib.util.MINIMUM_SUPPORTED_GRADLE_VERSION
+import tel.schich.tinyjib.util.assertZeroResult
 import tel.schich.tinyjib.util.deleteDockerImage
 import tel.schich.tinyjib.util.escapeKotlinString
 import tel.schich.tinyjib.util.executeGradleDefaults
@@ -84,7 +85,7 @@ class BasicFunctionalityTest {
             println("Standard error: ${result.stderr}")
         }
 
-        assertEquals(0, result.exitCode)
+        assertZeroResult(result)
         assertTrue(result.stdout.contains("BUILD SUCCESSFUL"))
 
         val buildDir = tempDir.resolve("build")

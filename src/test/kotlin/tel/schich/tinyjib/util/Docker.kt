@@ -36,7 +36,7 @@ data class DockerImage(
 
 fun inspectDockerImage(imageName: String): DockerImage {
     val result = runCommand(listOf("docker", "image", "inspect", imageName), 5.seconds)
-    assertEquals(0, result.exitCode)
+    assertZeroResult(result)
     assertEquals("", result.stderr)
     val output = result.stdout
     return try {
@@ -49,5 +49,5 @@ fun inspectDockerImage(imageName: String): DockerImage {
 
 fun deleteDockerImage(imageName: String) {
     val result = runCommand(listOf("docker", "image", "rm", imageName), 5.seconds)
-    assertEquals(0, result.exitCode)
+    assertZeroResult(result)
 }

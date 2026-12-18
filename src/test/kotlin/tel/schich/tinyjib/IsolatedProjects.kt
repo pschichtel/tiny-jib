@@ -1,9 +1,9 @@
 package tel.schich.tinyjib
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tel.schich.tinyjib.util.assertZeroResult
 import tel.schich.tinyjib.util.escapeKotlinString
 import tel.schich.tinyjib.util.executeGradleDefaults
 import tel.schich.tinyjib.util.generateProject
@@ -31,7 +31,7 @@ class IsolatedProjects {
         """)
         val result = executeGradleDefaults(tempDir, listOf("tinyJibTar", "--isolated-projects"), javaVersion = "25", 90.seconds)
 
-        assertEquals(0, result.exitCode)
+        assertZeroResult(result)
         assertTrue(result.stdout.contains("BUILD SUCCESSFUL"))
     }
 }

@@ -9,6 +9,7 @@ import kotlin.time.Duration.Companion.seconds
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import tel.schich.tinyjib.util.MINIMUM_SUPPORTED_GRADLE_VERSION
+import tel.schich.tinyjib.util.assertZeroResult
 import tel.schich.tinyjib.util.getProp
 
 class GradleAndJavaSupportTest {
@@ -26,7 +27,7 @@ class GradleAndJavaSupportTest {
             println("Standard error: ${result.stderr}")
         }
 
-        assertEquals(0, result.exitCode)
+        assertZeroResult(result)
         assertTrue(result.stdout.contains("tinyJibTar"))
         assertTrue(result.stdout.contains("tinyJibDocker"))
         assertTrue(result.stdout.contains("tinyJibPublish"))

@@ -1,12 +1,12 @@
 package tel.schich.tinyjib
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.testcontainers.containers.GenericContainer
 import tel.schich.tinyjib.util.ExecuteResult
+import tel.schich.tinyjib.util.assertZeroResult
 import tel.schich.tinyjib.util.escapeKotlinString
 import tel.schich.tinyjib.util.executeGradleDefaults
 import tel.schich.tinyjib.util.generateProject
@@ -55,7 +55,7 @@ class LogHandlerTest {
             val args = listOf("tinyJibPublish", logLevelArg, "--configuration-cache")
             val result = executeGradleDefaults(tempDir, args, javaVersion = "25", 90.seconds)
 
-            assertEquals(0, result.exitCode, result.stderr)
+            assertZeroResult(result)
             return result
         } finally {
             container.stop()
