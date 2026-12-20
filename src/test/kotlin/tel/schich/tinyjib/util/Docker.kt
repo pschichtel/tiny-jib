@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.nio.file.Files
+import kotlin.io.path.deleteIfExists
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -33,6 +35,35 @@ data class DockerImage(
     @SerialName("Config")
     val config: DockerImageConfig,
 )
+
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
+@Serializable
+data class SavedImageManifest(
+    @SerialName("Config")
+    val config: String,
+)
+
+/**
+ * Determines the digest of the image's config blob by exporting the image with `docker image save`.
+ *
+ * Unlike the `Id` reported by `docker image inspect`, which is the config digest with the classic image store
+ * but the manifest digest with the containerd image store, this is the same on both storage backends.
+ * The config path in the archive's manifest.json is either `blobs/sha256/<hex>` (OCI layout) or `<hex>.json` (legacy).
+ */
+fun savedDockerImageConfigDigest(imageName: String): String {
+    val archive = Files.createTempFile("tinyjib-docker-save", ".tar")
+    try {
+        assertZeroResult(runCommand(listOf("docker", "image", "save", "-o", archive.toString(), imageName), 30.seconds))
+        val result = runCommand(listOf("tar", "-xOf", archive.toString(), "manifest.json"), 5.seconds)
+        assertZeroResult(result)
+        val configPath = Json.decodeFromString<List<SavedImageManifest>>(result.stdout).single().config
+        val hex = configPath.substringAfterLast('/').removeSuffix(".json")
+        return "sha256:$hex"
+    } finally {
+        archive.deleteIfExists()
+    }
+}
 
 fun inspectDockerImage(imageName: String): DockerImage {
     val result = runCommand(listOf("docker", "image", "inspect", imageName), 5.seconds)

@@ -23,10 +23,10 @@ import tel.schich.tinyjib.util.fetchConfig
 import tel.schich.tinyjib.util.fetchManifest
 import tel.schich.tinyjib.util.generateProject
 import tel.schich.tinyjib.util.inspectDockerImage
+import tel.schich.tinyjib.util.savedDockerImageConfigDigest
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
-import kotlin.collections.emptyList
 import kotlin.time.Duration.Companion.seconds
 
 class BasicFunctionalityTest {
@@ -120,13 +120,17 @@ class BasicFunctionalityTest {
 
     private fun testDockerImageBuild(multiplatform: Boolean) {
         val name = "${UUID.randomUUID()}:latest"
-        testCanBuildMinimalImage("tinyJibDocker", name, multiplatform)
+        val (imageId, _) = testCanBuildMinimalImage("tinyJibDocker", name, multiplatform)
         try {
             val dockerImage = inspectDockerImage(name)
-            // the image id is not consistent on docker's new containerd-based storage
-            // assertEquals(imageId, dockerImage.id)
-            assertEquals(emptyList<String>(), dockerImage.repoDigests)
             assertEquals(listOf(name), dockerImage.repoTags)
+            // The inspected Id is the config digest with the classic image store, but the manifest digest with the
+            // containerd image store. The config blob itself is the same on both, so compare against that.
+            assertEquals(imageId, savedDockerImageConfigDigest(name))
+            // The classic image store reports no repo digests for local images, the containerd image store reports
+            // the digest of the manifest it created on load.
+            val repository = name.substringBeforeLast(':')
+            assertTrue(dockerImage.repoDigests.all { it.startsWith("$repository@sha256:") }, "unexpected repo digests: ${dockerImage.repoDigests}")
         } finally {
             deleteDockerImage(name)
         }
