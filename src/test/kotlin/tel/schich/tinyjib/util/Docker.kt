@@ -82,3 +82,7 @@ fun deleteDockerImage(imageName: String) {
     val result = runCommand(listOf("docker", "image", "rm", imageName), 5.seconds)
     assertZeroResult(result)
 }
+
+fun deleteDockerImageIfExists(imageName: String) {
+    runCommand(listOf("docker", "image", "rm", imageName), 5.seconds)
+}

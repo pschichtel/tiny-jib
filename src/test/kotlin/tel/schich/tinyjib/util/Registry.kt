@@ -116,6 +116,42 @@ fun fetchConfig(registry: String, imageRepo: String, manifest: ImageManifest.Oci
 fun fetchConfig(registry: String, imageRepo: String, manifest: ImageManifest.Docker): ImageConfig =
     fetchConfig(registry, imageRepo, manifest.config.digest, manifest.config.mediaType)
 
+@Serializable
+private data class TagList(
+    val name: String,
+    val tags: List<String>,
+)
+
+/**
+ * See: https://distribution.github.io/distribution/spec/api/#listing-image-tags
+ */
+fun fetchTags(registry: String, imageRepo: String): List<String> {
+    val connection = URL("http://$registry/v2/$imageRepo/tags/list").openConnection() as HttpURLConnection
+    val responseText = connection.inputStream.use {
+        it.readBytes().decodeToString()
+    }
+    assertEquals(200, connection.responseCode)
+    return Json.decodeFromString<TagList>(responseText).tags
+}
+
+/**
+ * Resolves a tag (or digest) to the digest of the manifest it points to, without downloading the manifest.
+ */
+fun fetchManifestDigest(registry: String, imageRepo: String, reference: String): String {
+    val connection = URL("http://$registry/v2/$imageRepo/manifests/$reference").openConnection() as HttpURLConnection
+    connection.requestMethod = "HEAD"
+    val acceptedTypes = listOf(
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+    )
+    connection.setRequestProperty("Accept", acceptedTypes.joinToString(", "))
+    assertEquals(200, connection.responseCode)
+    return connection.getHeaderField("Docker-Content-Digest")
+        ?: error("Registry did not return a digest for $imageRepo:$reference")
+}
+
 data class RegistryContext(val registryHost: String, val randomRepo: String) {
     val randomImage = "$registryHost/$randomRepo"
 }

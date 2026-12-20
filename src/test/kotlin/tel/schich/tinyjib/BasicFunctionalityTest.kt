@@ -16,10 +16,13 @@ import tel.schich.tinyjib.util.ImageManifest
 import tel.schich.tinyjib.util.MINIMUM_SUPPORTED_GRADLE_VERSION
 import tel.schich.tinyjib.util.assertZeroResult
 import tel.schich.tinyjib.util.deleteDockerImage
+import tel.schich.tinyjib.util.deleteDockerImageIfExists
 import tel.schich.tinyjib.util.escapeKotlinString
 import tel.schich.tinyjib.util.executeGradleDefaults
 import tel.schich.tinyjib.util.fetchConfig
 import tel.schich.tinyjib.util.fetchManifest
+import tel.schich.tinyjib.util.fetchManifestDigest
+import tel.schich.tinyjib.util.fetchTags
 import tel.schich.tinyjib.util.generateProject
 import tel.schich.tinyjib.util.inspectDockerImage
 import tel.schich.tinyjib.util.savedDockerImageConfigDigest
@@ -33,7 +36,7 @@ class BasicFunctionalityTest {
     @TempDir
     lateinit var tempDir: Path
 
-    private fun runGradle(task: String, imageName: String, multiplatform: Boolean): ExecuteResult {
+    private fun runGradle(task: String, imageName: String, multiplatform: Boolean, tags: Set<String> = emptySet()): ExecuteResult {
         val mainClass = "tinyjib.Main"
 
         val platforms = if (multiplatform) {
@@ -59,6 +62,12 @@ class BasicFunctionalityTest {
             ""
         }
 
+        val additionalTags = if (tags.isEmpty()) {
+            ""
+        } else {
+            """tags = setOf(${tags.joinToString(", ") { "\"${escapeKotlinString(it)}\"" }})"""
+        }
+
         generateProject(tempDir, mainClass, MINIMUM_SUPPORTED_GRADLE_VERSION, config = """
             from {
                 image = "scratch"
@@ -67,6 +76,7 @@ class BasicFunctionalityTest {
             to {
                 image = "${escapeKotlinString(imageName)}"
                 $imageFormat
+                $additionalTags
             }
             container {
                 mainClass = "${escapeKotlinString(mainClass)}"
@@ -76,8 +86,13 @@ class BasicFunctionalityTest {
         return executeGradleDefaults(tempDir, listOf(task), javaVersion = "8", 90.seconds)
     }
 
-    private fun testCanBuildMinimalImage(task: String, imageName: String, multiplatform: Boolean): Pair<String, String> {
-        val result = runGradle(task, imageName, multiplatform)
+    private fun testCanBuildMinimalImage(
+        task: String,
+        imageName: String,
+        multiplatform: Boolean,
+        tags: Set<String> = emptySet(),
+    ): Pair<String, String> {
+        val result = runGradle(task, imageName, multiplatform, tags)
 
         println("Exit code: ${result.exitCode}")
         println("Standard output: ${result.stdout}")
@@ -95,7 +110,7 @@ class BasicFunctionalityTest {
             Json.decodeFromStream<ImageMetadataOutput>(it)
         }
 
-        assertEquals(listOf("latest"), json.tags)
+        assertEquals(setOf("latest") + tags, json.tags.toSet())
 
         val imageId = Files.readAllBytes(buildDir.resolve("$OUTPUT_FILE_NAME.id")).decodeToString().trim()
         assertEquals(imageId, json.imageId)
@@ -176,6 +191,33 @@ class BasicFunctionalityTest {
             is ImageManifest.Docker -> {
                 fail("A single docker manifest should not occur in these tests!")
             }
+        }
+    }
+
+    @Test
+    fun canBuildDockerImageWithAdditionalTags() {
+        val repository = UUID.randomUUID().toString()
+        val tags = setOf("extra1", "extra2")
+        val expectedRefs = (setOf("latest") + tags).map { "$repository:$it" }.toSet()
+        try {
+            testCanBuildMinimalImage("tinyJibDocker", "$repository:latest", multiplatform = false, tags)
+            assertEquals(expectedRefs, inspectDockerImage("$repository:latest").repoTags.toSet())
+        } finally {
+            for (ref in expectedRefs) {
+                deleteDockerImageIfExists(ref)
+            }
+        }
+    }
+
+    @Test
+    fun canPublishImageWithAdditionalTags(): Unit = withRegistry {
+        val tags = setOf("extra1", "extra2")
+        val (_, imageDigest) = testCanBuildMinimalImage("tinyJibPublish", randomImage, multiplatform = false, tags)
+
+        val expectedTags = setOf("latest") + tags
+        assertEquals(expectedTags, fetchTags(registryHost, randomRepo).toSet())
+        for (tag in expectedTags) {
+            assertEquals(imageDigest, fetchManifestDigest(registryHost, randomRepo, tag), "digest of tag $tag")
         }
     }
 
