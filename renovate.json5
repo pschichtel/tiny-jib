@@ -26,5 +26,11 @@
       matchPackageNames: ["dev.detekt:dev.detekt.gradle.plugin"],
       enabled: false,
     },
+    {
+      // kover-cli 1.0.715 is a stale 2023 artifact from the intellij-coverage repo, not a newer Kover release,
+      // and there is no matching kover-jvm-agent (both share the "kover" version ref).
+      matchPackageNames: ["org.jetbrains.kotlinx:kover-cli", "org.jetbrains.kotlinx:kover-jvm-agent"],
+      allowedVersions: "!/^1\\.0\\.715$/",
+    },
   ],
 }
