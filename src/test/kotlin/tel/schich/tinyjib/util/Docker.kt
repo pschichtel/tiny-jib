@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import org.junit.jupiter.api.Assertions.assertEquals
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
 import kotlin.time.Duration.Companion.seconds
 
@@ -85,4 +86,18 @@ fun deleteDockerImage(imageName: String) {
 
 fun deleteDockerImageIfExists(imageName: String) {
     runCommand(listOf("docker", "image", "rm", imageName), 5.seconds)
+}
+
+/**
+ * Lists the paths of all files in the layers of an image tar, as produced by tinyJibTar.
+ */
+fun listImageTarFiles(imageTar: Path, workDir: Path): Set<String> {
+    val extracted = Files.createDirectories(workDir.resolve("image-tar"))
+    assertZeroResult(runCommand(listOf("tar", "-xf", imageTar.toString(), "-C", extracted.toString()), 10.seconds))
+    val blobs = Files.walk(extracted).use { paths -> paths.iterator().asSequence().filter { Files.isRegularFile(it) }.toList() }
+    return blobs.flatMap { blob ->
+        // not every blob is a layer (e.g. configs and manifests), those simply don't list
+        val result = runCommand(listOf("tar", "-tzf", blob.toString()), 10.seconds)
+        if (result.exitCode == 0) result.stdout.lines().filter { it.isNotBlank() } else emptyList()
+    }.toSet()
 }

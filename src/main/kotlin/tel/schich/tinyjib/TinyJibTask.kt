@@ -41,7 +41,7 @@ abstract class TinyJibTask(@Nested val extension: TinyJibExtension) : DefaultTas
 
     init {
         applicationCache.convention(extension.applicationCache.orElse(project.layout.buildDirectory.dir(CACHE_DIRECTORY_NAME)))
-        baseImageCache.value(extension.baseImageCache.orElse(project.rootProject.layout.buildDirectory.dir(CACHE_DIRECTORY_NAME)))
+        baseImageCache.value(extension.baseImageCache.orElse(project.layout.buildDirectory.dir(CACHE_DIRECTORY_NAME)))
 
         val sourceSet = extension.sourceSetName.map { project.extensions.getByType(SourceSetContainer::class.java).getByName(it) }
         val configuration = sourceSet.map {

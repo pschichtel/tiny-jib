@@ -21,6 +21,9 @@ For information about the project, see the [TinyJib project README](README.md).
         * [Using Specific Credentials](#using-specific-credentials)
     * [Custom Container Entrypoint](#custom-container-entrypoint)
     * [Reproducible Build Timestamps](#reproducible-build-timestamps)
+    * [Sharing the Base Image Cache](#sharing-the-base-image-cache)
+        * [Gradle 8.8 and later](#gradle-88-and-later)
+        * [Gradle before 8.8](#gradle-before-88)
 
 ## Quickstart
 
@@ -107,6 +110,8 @@ The plugin provides the `tinyJib` extension for configuration with the following
 | `allowInsecureRegistries` | `boolean`                                       | `false`                                             | If set to true, Jib ignores HTTPS certificate errors and may fall back to HTTP as a last resort. Leaving this parameter set to `false` is strongly recommended, since HTTP communication is unencrypted and visible to others on the network, and insecure HTTPS is no better than plain HTTP. [If accessing a registry with a self-signed certificate, adding the certificate to your Java runtime's trusted keys](https://github.com/GoogleContainerTools/jib/tree/master/docs/self_sign_cert.md) may be an alternative to enabling this option. |
 | `sourceSetName`           | `String`                                        | `main`                                              | Specify the name of the [Gradle SourceSet](https://docs.gradle.org/current/dsl/org.gradle.api.tasks.SourceSet.html) to use.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `logHandler`          | `LogHandler`                                | `DefaultLogHandler`                                 | Receives log events from jib and handles them, usually by forwarding to Gradle's logger.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `applicationCache`        | `Directory`                                     | `build/tiny-jib-cache`                              | The directory Jib caches the application layers in.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `baseImageCache`          | `Directory`                                     | `build/tiny-jib-cache`                              | The directory Jib caches the base image layers in. Defaults to the project's own build directory, see [Sharing the Base Image Cache](#sharing-the-base-image-cache) to share it between projects.                                                                                                                                                                                                                                                                                                                                                   |
 
 <a name="from-closure"></a>`from` is a closure with the following properties:
 
@@ -456,6 +461,30 @@ tinyJib {
 ```
 
 This would build an image with the creation time set to the time of the latest commit from `project.ext.git['git.commit.time']`.
+
+### Sharing the Base Image Cache
+
+By default, every project caches the layers of its base image in its own build directory. In multi-project builds whose projects use the same base images, a shared cache avoids downloading them for each project. To share it, configure the same directory in every project that applies the plugin, e.g. in a convention plugin.
+
+#### Gradle 8.8 and later
+
+```kotlin
+tinyJib {
+    baseImageCache = isolated.rootProject.projectDirectory.dir("build/tiny-jib-base-image-cache")
+}
+```
+
+This is compatible with [isolated projects](https://docs.gradle.org/current/userguide/isolated_projects.html).
+
+#### Gradle before 8.8
+
+```kotlin
+tinyJib {
+    baseImageCache = rootProject.layout.buildDirectory.dir("tiny-jib-base-image-cache")
+}
+```
+
+This accesses the root project's configuration, so it isn't compatible with [isolated projects](https://docs.gradle.org/current/userguide/isolated_projects.html). Once you're on Gradle 8.8 or later, switch to the variant above.
 
 ### Adjusting Log Output
 

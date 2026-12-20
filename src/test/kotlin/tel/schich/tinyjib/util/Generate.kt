@@ -37,6 +37,11 @@ data class ModuleSpec(
      * Whether the module's plugin request declares the version, which it must not if the root project already does.
      */
     val declarePluginVersion: Boolean = true,
+    /**
+     * Additional build script content after the `tinyJib {}` block, e.g. dependencies.
+     */
+    @Language("kotlin")
+    val extraBuildScript: String = "",
 )
 
 /**
@@ -60,7 +65,7 @@ fun generateMultiModuleProject(
         for (module in modules) {
             val moduleDir = target.resolve(module.name)
             val moduleVersion = version.takeIf { module.declarePluginVersion }
-            writeBuildGradleKts(moduleDir, pluginId, moduleVersion, module.config, module.buildscript)
+            writeBuildGradleKts(moduleDir, pluginId, moduleVersion, module.config, module.buildscript, module.extraBuildScript)
             writeMainClass(moduleDir, module.qualifiedClassName)
         }
     }
@@ -134,6 +139,7 @@ private fun writeBuildGradleKts(
     version: String?,
     @Language("kotlin") config: String,
     @Language("kotlin") buildscript: String = "",
+    @Language("kotlin") extraBuildScript: String = "",
 ) {
     val indentedConfig = indent(config)
 
@@ -167,7 +173,7 @@ private fun writeBuildGradleKts(
         tinyJib {
             $indentedConfig
         }
-    """.trimIndent()
+    """.trimIndent() + "\n\n" + extraBuildScript.trimIndent()
     writeContent(target.resolve("build.gradle.kts"), content)
 }
 
