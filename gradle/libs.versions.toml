@@ -14,6 +14,7 @@ gradle-api = "8.0"
 junit = "5.12.2"
 junit-platform = "1.14.3"
 test-containers = "2.0.5"
+kover = "0.9.11"
 
 [libraries]
 jibCore = { module = "com.google.cloud.tools:jib-core", version.ref = "jib" }
@@ -24,6 +25,8 @@ junit-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "jun
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 test-containers = { module = "org.testcontainers:testcontainers", version.ref = "test-containers" }
+kover-agent = { module = "org.jetbrains.kotlinx:kover-jvm-agent", version.ref = "kover" }
+kover-cli = { module = "org.jetbrains.kotlinx:kover-cli", version.ref = "kover" }
 
 [plugins]
 # Note how we're using the compiler version here and not the gradle plugin version

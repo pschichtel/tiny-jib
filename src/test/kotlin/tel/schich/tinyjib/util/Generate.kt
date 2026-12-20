@@ -6,6 +6,8 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.Properties
+import java.util.UUID
 import kotlin.io.path.isDirectory
 
 fun generateProject(
@@ -26,12 +28,41 @@ fun generateProject(
         writeBuildGradleKts(target, pluginId, version, config)
         writeSettingsGradleKts(target, repoDir)
         writeMainClass(target, qualifiedClassName)
+        writeGradleProperties(target)
     } finally {
         Files.walk(target).use {
             for (path in it) {
                 println("Generated file: $path")
             }
         }
+    }
+}
+
+/**
+ * The plugin runs in the Gradle build started by the test, not in the test JVM, so coverage has to be recorded there.
+ * If the build provides the Kover JVM agent, it is attached to the generated build's daemon and writes a binary report
+ * of its own into the shared coverage directory, which the `koverReport` task merges.
+ */
+private fun writeGradleProperties(target: Path) {
+    // Gradle's defaults, which would be replaced by setting org.gradle.jvmargs
+    val jvmArgs = mutableListOf("-Xmx512m", "-XX:MaxMetaspaceSize=384m")
+
+    val agentJar = System.getProperty("tinyjib.coverage.agent")?.ifBlank { null }
+    val coverageDir = System.getProperty("tinyjib.coverage.dir")?.ifBlank { null }
+    if (agentJar != null && coverageDir != null) {
+        val reportFile = Paths.get(coverageDir).resolve("${UUID.randomUUID()}.ic").toAbsolutePath()
+        val agentArgsFile = target.resolve("kover-agent.args").toAbsolutePath()
+        writeContent(agentArgsFile, """
+            report.file=$reportFile
+            include=tel.schich.tinyjib.*
+        """.trimIndent())
+        jvmArgs += "\"-javaagent:$agentJar=file:$agentArgsFile\""
+    }
+
+    val properties = Properties()
+    properties.setProperty("org.gradle.jvmargs", jvmArgs.joinToString(" "))
+    Files.newBufferedWriter(target.resolve("gradle.properties")).use {
+        properties.store(it, null)
     }
 }
 

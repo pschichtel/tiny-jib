@@ -90,7 +90,24 @@ repositories {
   gradlePluginPortal()
 }
 
+/**
+ * Coverage: the functional tests run the plugin in separate Gradle builds, which Kover's Gradle plugin can't see.
+ * Instead, the tests attach the Kover JVM agent to each of those builds (see `generateProject`), every build writes
+ * its own binary report into [coverageBinDir], and [koverReport] merges them using the Kover CLI.
+ */
+val koverAgent by configurations.creating {
+  isCanBeConsumed = false
+  isTransitive = false
+}
+val koverCli by configurations.creating {
+  isCanBeConsumed = false
+}
+val coverageBinDir = layout.buildDirectory.dir("kover/bin")
+
 dependencies {
+  koverAgent(libs.kover.agent)
+  koverCli(libs.kover.cli)
+
   implementation(libs.serialization.json)
   implementation(libs.jibCore)
   implementation(libs.guava)
@@ -160,6 +177,60 @@ tasks.test {
       languageVersion.set(JavaLanguageVersion.of(version))
     }.get().metadata.installationPath.asFile.absolutePath
     systemProperty("tinyjib.javaHome.$version", javaHome)
+  }
+
+  val agent: FileCollection = koverAgent
+  val binDir = coverageBinDir
+  inputs.files(agent).withPropertyName("koverAgent").withNormalizer(ClasspathNormalizer::class)
+  outputs.dir(binDir).withPropertyName("coverageBinaries")
+  jvmArgumentProviders.add(CommandLineArgumentProvider {
+    listOf(
+      "-Dtinyjib.coverage.agent=${agent.singleFile.absolutePath}",
+      "-Dtinyjib.coverage.dir=${binDir.get().asFile.absolutePath}",
+    )
+  })
+  doFirst {
+    // stale binaries from earlier runs would otherwise be merged into the report
+    val dir = binDir.get().asFile
+    dir.deleteRecursively()
+    dir.mkdirs()
+  }
+}
+
+val koverReport by tasks.registering(JavaExec::class) {
+  group = LifecycleBasePlugin.VERIFICATION_GROUP
+  description = "Generates XML and HTML coverage reports from the plugin executions of the functional tests."
+  dependsOn(tasks.test)
+
+  val binDir = coverageBinDir
+  val binaries = fileTree(binDir) { include("*.ic") }
+  val classDirs = sourceSets.main.get().output.classesDirs
+  val sourceDirs = files("src/main/kotlin")
+  val reportDir = layout.buildDirectory.dir("reports/kover")
+
+  inputs.files(binaries).withPropertyName("binaries").withPathSensitivity(PathSensitivity.NONE)
+  inputs.files(classDirs).withPropertyName("classes").withNormalizer(ClasspathNormalizer::class)
+  inputs.files(sourceDirs).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
+  outputs.dir(reportDir).withPropertyName("reports")
+
+  classpath = koverCli
+  mainClass = "kotlinx.kover.cli.MainKt"
+  argumentProviders.add(CommandLineArgumentProvider {
+    val dir = reportDir.get().asFile
+    buildList {
+      add("report")
+      binaries.files.sorted().forEach { add(it.absolutePath) }
+      classDirs.filter { it.exists() }.forEach { add("--classfiles"); add(it.absolutePath) }
+      sourceDirs.forEach { add("--src"); add(it.absolutePath) }
+      addAll(listOf("--title", "tiny-jib"))
+      addAll(listOf("--xml", dir.resolve("report.xml").absolutePath))
+      addAll(listOf("--html", dir.resolve("html").absolutePath))
+    }
+  })
+  doFirst {
+    if (binaries.isEmpty) {
+      throw GradleException("No coverage binaries found in ${binDir.get().asFile}, did the tests run?")
+    }
   }
 }
 
