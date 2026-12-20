@@ -14,7 +14,7 @@ gradle-api = "8.0"
 junit = "5.12.2"
 junit-platform = "1.14.3"
 test-containers = "2.0.5"
-kover = "0.9.11"
+kover = "1.0.715"
 
 [libraries]
 jibCore = { module = "com.google.cloud.tools:jib-core", version.ref = "jib" }
