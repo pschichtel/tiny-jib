@@ -46,7 +46,13 @@ import kotlin.sequences.map
 import kotlin.text.split
 import kotlin.text.startsWith
 
-abstract class JibService : BuildService<BuildServiceParameters.None> {
+abstract class JibService : BuildService<JibService.Parameters> {
+    /**
+     * Intentionally a type of this plugin rather than [BuildServiceParameters.None]: as Gradle creates the parameters
+     * when the service is registered, they tell which class loader registered it, see [TinyJibPlugin].
+     */
+    interface Parameters : BuildServiceParameters
+
     private val logger: Logger = Logging.getLogger(javaClass)
 
     private fun logAdapter(handler: LogHandler) = Consumer<LogEvent> {

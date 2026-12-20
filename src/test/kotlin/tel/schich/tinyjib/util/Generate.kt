@@ -17,6 +17,61 @@ fun generateProject(
     @Language("kotlin")
     config: String,
 ) {
+    generateBuild(target, gradleVersion, includes = emptyList()) { pluginId, version ->
+        writeBuildGradleKts(target, pluginId, version, config)
+        writeMainClass(target, qualifiedClassName)
+    }
+}
+
+data class ModuleSpec(
+    val name: String,
+    val qualifiedClassName: String,
+    @Language("kotlin")
+    val config: String,
+    /**
+     * Content of the module's `buildscript {}` block, e.g. to give modules different build script classpaths.
+     */
+    @Language("kotlin")
+    val buildscript: String = "",
+    /**
+     * Whether the module's plugin request declares the version, which it must not if the root project already does.
+     */
+    val declarePluginVersion: Boolean = true,
+)
+
+/**
+ * Generates a build with one subproject per module, each applying the plugin.
+ *
+ * @param rootPlugins content of the root project's `plugins {}` block, `null` to not generate a root build script.
+ * The plugin's version is available in it as `PLUGIN_VERSION`.
+ */
+fun generateMultiModuleProject(
+    target: Path,
+    gradleVersion: String,
+    modules: List<ModuleSpec>,
+    @Language("kotlin")
+    rootPlugins: String? = null,
+) {
+    generateBuild(target, gradleVersion, includes = modules.map { it.name }) { pluginId, version ->
+        if (rootPlugins != null) {
+            val content = "plugins {\n" + rootPlugins.trimIndent().replace("PLUGIN_VERSION", escapeKotlinString(version)) + "\n}"
+            writeContent(target.resolve("build.gradle.kts"), content)
+        }
+        for (module in modules) {
+            val moduleDir = target.resolve(module.name)
+            val moduleVersion = version.takeIf { module.declarePluginVersion }
+            writeBuildGradleKts(moduleDir, pluginId, moduleVersion, module.config, module.buildscript)
+            writeMainClass(moduleDir, module.qualifiedClassName)
+        }
+    }
+}
+
+private fun generateBuild(
+    target: Path,
+    gradleVersion: String,
+    includes: List<String>,
+    writeProjects: (pluginId: String, version: String) -> Unit,
+) {
     val pluginId = getProp("id")
     val version = getProp("version")
     val rootDir = Paths.get(getProp("rootDir"))
@@ -25,10 +80,9 @@ fun generateProject(
     try {
         copyWrapper(target, rootDir)
         writeWrapperProperties(target, gradleVersion)
-        writeBuildGradleKts(target, pluginId, version, config)
-        writeSettingsGradleKts(target, repoDir)
-        writeMainClass(target, qualifiedClassName)
+        writeSettingsGradleKts(target, repoDir, includes)
         writeGradleProperties(target)
+        writeProjects(pluginId, version)
     } finally {
         Files.walk(target).use {
             for (path in it) {
@@ -66,20 +120,45 @@ private fun writeGradleProperties(target: Path) {
     }
 }
 
-private fun writeBuildGradleKts(target: Path, pluginId: String, version: String, @Language("kotlin") config: String) {
-    val indentedConfig = config
-        .trimIndent()
-        .trimEnd()
-        .split("\n")
-        .map { it.trimEnd() }
-        .joinToString("\n") { "            ${it.trimEnd()}" }
-        .trimStart()
+private fun indent(@Language("kotlin") code: String): String = code
+    .trimIndent()
+    .trimEnd()
+    .split("\n")
+    .map { it.trimEnd() }
+    .joinToString("\n") { "            ${it.trimEnd()}" }
+    .trimStart()
+
+private fun writeBuildGradleKts(
+    target: Path,
+    pluginId: String,
+    version: String?,
+    @Language("kotlin") config: String,
+    @Language("kotlin") buildscript: String = "",
+) {
+    val indentedConfig = indent(config)
+
+    val buildscriptBlock = if (buildscript.isBlank()) {
+        ""
+    } else {
+        """
+            buildscript {
+                ${indent(buildscript)}
+            }
+        """.trimIndent()
+    }
+
+    val pluginRequest = buildString {
+        append("id(\"${escapeKotlinString(pluginId)}\")")
+        if (version != null) {
+            append(" version \"${escapeKotlinString(version)}\"")
+        }
+    }
 
     @Language("kotlin")
-    val content = """
+    val content = buildscriptBlock + "\n\n" + """
         plugins {
             java
-            id("${escapeKotlinString(pluginId)}") version "${escapeKotlinString(version)}"
+            $pluginRequest
         }
 
         group = "tinyjib"
@@ -92,7 +171,9 @@ private fun writeBuildGradleKts(target: Path, pluginId: String, version: String,
     writeContent(target.resolve("build.gradle.kts"), content)
 }
 
-private fun writeSettingsGradleKts(target: Path, repoUri: URI) {
+private fun writeSettingsGradleKts(target: Path, repoUri: URI, includes: List<String>) {
+    val includeStatements = includes.joinToString("\n") { "include(\"${escapeKotlinString(it)}\")" }
+
     @Language("kotlin")
     val content = """
         rootProject.name = "test"
@@ -105,7 +186,7 @@ private fun writeSettingsGradleKts(target: Path, repoUri: URI) {
                 mavenCentral()
             }
         }
-    """.trimIndent()
+    """.trimIndent() + "\n" + includeStatements
     writeContent(target.resolve("settings.gradle.kts"), content)
 }
 
