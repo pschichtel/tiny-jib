@@ -7,8 +7,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.testcontainers.containers.GenericContainer
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -113,3 +115,20 @@ fun fetchConfig(registry: String, imageRepo: String, manifest: ImageManifest.Oci
 
 fun fetchConfig(registry: String, imageRepo: String, manifest: ImageManifest.Docker): ImageConfig =
     fetchConfig(registry, imageRepo, manifest.config.digest, manifest.config.mediaType)
+
+data class RegistryContext(val registryHost: String, val randomRepo: String) {
+    val randomImage = "$registryHost/$randomRepo"
+}
+
+inline fun <T> withRegistry(block: RegistryContext.() -> T): T {
+    val container = GenericContainer("docker.io/library/registry:3.0.0")
+        .withExposedPorts(5000)
+    container.start()
+    return try {
+        val registryName = "127.0.0.1:${container.getMappedPort(5000)}"
+        val repoName = "test/${UUID.randomUUID()}"
+        RegistryContext(registryName, repoName).block()
+    } finally {
+        container.stop()
+    }
+}

@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.fail
 import org.junit.jupiter.api.io.TempDir
-import org.testcontainers.containers.GenericContainer
 import tel.schich.tinyjib.jib.ImageMetadataOutput
 import tel.schich.tinyjib.params.OUTPUT_FILE_NAME
 import tel.schich.tinyjib.params.TargetImageParameters
@@ -24,6 +23,7 @@ import tel.schich.tinyjib.util.fetchManifest
 import tel.schich.tinyjib.util.generateProject
 import tel.schich.tinyjib.util.inspectDockerImage
 import tel.schich.tinyjib.util.savedDockerImageConfigDigest
+import tel.schich.tinyjib.util.withRegistry
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -146,47 +146,36 @@ class BasicFunctionalityTest {
         testDockerImageBuild(multiplatform = true)
     }
 
-    private fun testImagePublish(multiplatform: Boolean) {
-        val container = GenericContainer("docker.io/library/registry:3.0.0")
-            .withExposedPorts(5000)
-        container.start()
-        val registryPort = container.getMappedPort(5000)
-        try {
-            val registry = "127.0.0.1:$registryPort"
-            val repo = "test/${UUID.randomUUID()}"
-            val (_, imageDigest) = testCanBuildMinimalImage("tinyJibPublish", "$registry/$repo:latest", multiplatform)
+    private fun testImagePublish(multiplatform: Boolean): Unit = withRegistry {
+        val (_, imageDigest) = testCanBuildMinimalImage("tinyJibPublish", randomImage, multiplatform)
 
-            when (val manifest = fetchManifest(registry, repo, imageDigest)) {
-                is ImageManifest.DockerMultiplatformList -> {
-                    assertTrue(multiplatform, "multiplatform list manifest should only exist when multiplatform is used")
-                    assertEquals(2, manifest.manifests.size)
-                    for ((_, digest, _) in manifest.manifests) {
-                        when (val actualManifest = fetchManifest(registry, repo, digest)) {
-                            is ImageManifest.Docker -> {
-                                val config = fetchConfig(registry, repo, actualManifest)
-                                assertEquals("java", config.config.entrypoint.first())
-                            }
-                            is ImageManifest.DockerMultiplatformList -> {
-                                fail("Multi-layer multiplatform manifests aren't a thing...")
-                            }
-                            is ImageManifest.Oci -> {
-                                val config = fetchConfig(registry, repo, actualManifest)
-                                assertEquals("java", config.config.entrypoint.first())
-                            }
+        when (val manifest = fetchManifest(registryHost, randomRepo, imageDigest)) {
+            is ImageManifest.DockerMultiplatformList -> {
+                assertTrue(multiplatform, "multiplatform list manifest should only exist when multiplatform is used")
+                assertEquals(2, manifest.manifests.size)
+                for ((_, digest, _) in manifest.manifests) {
+                    when (val actualManifest = fetchManifest(registryHost, randomRepo, digest)) {
+                        is ImageManifest.Docker -> {
+                            val config = fetchConfig(registryHost, randomRepo, actualManifest)
+                            assertEquals("java", config.config.entrypoint.first())
+                        }
+                        is ImageManifest.DockerMultiplatformList -> {
+                            fail("Multi-layer multiplatform manifests aren't a thing...")
+                        }
+                        is ImageManifest.Oci -> {
+                            val config = fetchConfig(registryHost, randomRepo, actualManifest)
+                            assertEquals("java", config.config.entrypoint.first())
                         }
                     }
                 }
-                is ImageManifest.Oci -> {
-                    val config = fetchConfig(registry, repo, manifest)
-                    assertEquals("java", config.config.entrypoint.first())
-                }
-                is ImageManifest.Docker -> {
-                    fail("A single docker manifest should not occur in these tests!")
-                }
             }
-
-        } finally {
-            container.stop()
+            is ImageManifest.Oci -> {
+                val config = fetchConfig(registryHost, randomRepo, manifest)
+                assertEquals("java", config.config.entrypoint.first())
+            }
+            is ImageManifest.Docker -> {
+                fail("A single docker manifest should not occur in these tests!")
+            }
         }
     }
 
